@@ -436,7 +436,8 @@ void loop() {
     return;
   }
   auto ks=M5Cardputer.Keyboard.keysState();
-  String keys=ks.word;
+  String keys;
+  for (char key : ks.word) keys += key;
 
   if (mapOpen) {
     if (keyDown('m',keys) || keyDown('q',keys)) mapOpen=false;
