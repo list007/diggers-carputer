@@ -55,6 +55,11 @@ int inventoryTab = 0, selected = 0;
 int masksFound[5] = {0, 0, 0, 0, 0};
 int scrapCount = 0, filterCount = 0, artifactCount = 0;
 int openedShelters = 0;
+float depthBuffer[SW];
+uint32_t lastFrameAt = 0;
+uint32_t toastUntil = 0;
+String toastTitle = "";
+String toastLine = "";
 
 uint16_t color565(uint8_t r, uint8_t g, uint8_t b) {
   return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
@@ -94,7 +99,14 @@ WorldObject objects[] = {
   {3.5f, 12.5f, OBJ_LOOT, "RUCKSACK", "A torn backpack", false, 2},
   {13.5f, 13.5f, OBJ_SHELTER, "BUNKER 03", "Remote shelter entrance", false, -1},
   {12.5f, 12.5f, OBJ_LOOT, "PROTECTIVE CASE", "A sealed protective equipment case", false, 0},
-  {8.5f, 13.5f, OBJ_LOOT, "METAL BOX", "A rusty metal box", false, 3}
+  {8.5f, 13.5f, OBJ_LOOT, "METAL BOX", "A rusty metal box", false, 3},
+  {2.5f, 10.5f, OBJ_SHELTER, "BUNKER 04", "A buried district shelter", false, -1},
+  {11.5f, 5.5f, OBJ_ABANDONED, "PUMP STATION", "An abandoned pump station", false, -1},
+  {2.5f, 3.5f, OBJ_LOOT, "DOCUMENT CASE", "A water-damaged document case", false, 3},
+  {14.5f, 10.5f, OBJ_LOOT, "SUPPLY CACHE", "A hidden supply cache", false, 1},
+  {6.5f, 12.5f, OBJ_LOOT, "FIELD RADIO", "An old field radio", false, 3},
+  {9.5f, 1.5f, OBJ_ABANDONED, "CHECKPOINT", "An empty perimeter checkpoint", false, -1},
+  {4.5f, 14.5f, OBJ_LOOT, "TOOLBOX", "A mechanic's toolbox", false, 1}
 };
 const int OBJECT_COUNT = sizeof(objects) / sizeof(objects[0]);
 
@@ -169,80 +181,176 @@ void drawObjectMarker(int index) {
   }
 }
 
+
+// Fast grid-step ray casting. Each screen column stores wall depth so loot
+// and location markers are hidden behind walls instead of floating through them.
+float castWall(float rayX, float rayY, int &side, float &wallU) {
+  int mapX = (int)px, mapY = (int)py;
+  float deltaX = fabsf(rayX) < 0.00001f ? 1.0e6f : fabsf(1.0f / rayX);
+  float deltaY = fabsf(rayY) < 0.00001f ? 1.0e6f : fabsf(1.0f / rayY);
+  int stepX = rayX < 0 ? -1 : 1;
+  int stepY = rayY < 0 ? -1 : 1;
+  float sideX = (rayX < 0 ? (px - mapX) : (mapX + 1.0f - px)) * deltaX;
+  float sideY = (rayY < 0 ? (py - mapY) : (mapY + 1.0f - py)) * deltaY;
+  bool hit = false;
+  for (int i=0; i<48 && !hit; ++i) {
+    if (sideX < sideY) { sideX += deltaX; mapX += stepX; side=0; }
+    else { sideY += deltaY; mapY += stepY; side=1; }
+    if (mapX < 0 || mapY < 0 || mapX >= MAP_W || mapY >= MAP_H) hit=true;
+    else if (worldMap[mapY][mapX] == '#') hit=true;
+  }
+  float dist = side == 0 ? sideX-deltaX : sideY-deltaY;
+  if (dist < 0.08f) dist=0.08f;
+  float hitPos = side == 0 ? py + dist*rayY : px + dist*rayX;
+  wallU = hitPos - floorf(hitPos);
+  return dist;
+}
+
+void showToast(const char* title, const char* line) {
+  toastTitle = title;
+  toastLine = line;
+  toastUntil = millis() + 1300;
+}
+
 void drawWorld() {
-  canvas.fillRect(0, 0, SW, SH/2, color565(27, 34, 35));
-  canvas.fillRect(0, SH/2, SW, SH/2, color565(42, 39, 31));
+  // Layered sky and ground gradients give the small LCD more depth.
+  for (int y=0; y<SH/2; ++y) {
+    uint8_t shade = 17 + (uint8_t)(y*0.20f);
+    canvas.drawFastHLine(0,y,SW,color565(shade,shade+5,shade+4));
+  }
+  for (int y=SH/2; y<SH; ++y) {
+    uint8_t shade = 31 + (uint8_t)((y-SH/2)*0.30f);
+    canvas.drawFastHLine(0,y,SW,color565(shade+8,shade+5,shade));
+  }
 
-  for (int x = 0; x < SW; x += 2) {
-    float cameraX = 2.0f * x / (float)SW - 1.0f;
-    float rayAngle = pa + atanf(cameraX * tanf(FOV / 2.0f));
-    float rx = cosf(rayAngle), ry = sinf(rayAngle);
-    float d = 0.04f;
-    bool hit = false;
-    while (d < 12.0f && !hit) {
-      d += 0.035f;
-      hit = wallAt(px + rx*d, py + ry*d);
+  for (int x=0; x<SW; ++x) {
+    float cameraX = 2.0f*x/(float)SW - 1.0f;
+    float rayX = cosf(pa) - sinf(pa)*cameraX*tanf(FOV/2.0f);
+    float rayY = sinf(pa) + cosf(pa)*cameraX*tanf(FOV/2.0f);
+    int side=0;
+    float wallU=0;
+    float dist=castWall(rayX,rayY,side,wallU);
+    depthBuffer[x]=dist;
+
+    int wallH=(int)(SH/(dist+0.05f));
+    if(wallH>SH) wallH=SH;
+    int top=(SH-wallH)/2;
+    int bottom=top+wallH;
+    float fog=1.0f/(1.0f+dist*0.16f);
+    int base=(int)(112.0f*fog);
+    if(side) base=(int)(base*0.76f);
+    // Concrete panel seams, vertical stains and a broken stripe.
+    int tex=(int)(wallU*12.0f);
+    for(int y=top;y<bottom;++y) {
+      int band=((y-top)*7)/(wallH+1);
+      int variation=((tex==0 || tex==11)?-18:0) + ((band==2)?-9:0);
+      int grain=((x*13+y*7)%9==0)?-7:0;
+      int v=base+variation+grain;
+      if(v<8)v=8;
+      if(v>150)v=150;
+      uint16_t col=color565((uint8_t)(v*0.78f),(uint8_t)(v*0.84f),(uint8_t)(v*0.78f));
+      canvas.drawPixel(x,y,col);
     }
-    float corrected = d * cosf(rayAngle - pa);
-    int h = (int)(92.0f / (corrected + 0.12f));
-    if (h > SH) h = SH;
-    int y0 = (SH - h) / 2;
-    int shade = (int)(150.0f / (1.0f + corrected * 0.20f));
-    if (shade > 150) shade = 150;
-    uint16_t wc = color565(shade*0.55f, shade*0.62f, shade*0.55f);
-    canvas.fillRect(x, y0, 2, h, wc);
-    canvas.drawFastVLine(x, y0, h, color565(30, 38, 34));
+    if(wallH>20) {
+      int seam=top+wallH/3;
+      canvas.drawPixel(x,seam,color565(25,31,28));
+      seam=top+(wallH*2)/3;
+      canvas.drawPixel(x,seam,color565(25,31,28));
+    }
   }
 
-  // Draw nearby location/loot billboards on top of the ray-cast scene.
-  for (int i = 0; i < OBJECT_COUNT; ++i) {
-    if (!objects[i].found) drawObjectMarker(i);
+  // Draw world props with distance scaling and wall-depth occlusion.
+  for(int i=0;i<OBJECT_COUNT;++i) {
+    if(objects[i].found) continue;
+    WorldObject &o=objects[i];
+    float dx=o.x-px, dy=o.y-py;
+    float d=sqrtf(dx*dx+dy*dy);
+    float angle=atan2f(dy,dx)-pa;
+    while(angle>PI_F) angle-=2*PI_F;
+    while(angle<-PI_F) angle+=2*PI_F;
+    if(fabsf(angle)>FOV*0.62f || d<0.45f) continue;
+    int sx=SW/2+(int)(tanf(angle)*(SW/(2.0f*tanf(FOV/2.0f))));
+    if(sx<2 || sx>=SW-2) continue;
+    float corrected=d*cosf(angle);
+    if(corrected>depthBuffer[sx]+0.12f) continue;
+    int size=(int)(44.0f/(corrected+0.15f));
+    if(size<4) size=4;
+    if(size>34) size=34;
+    int baseY=SH/2+(int)(size*0.45f);
+    uint16_t tint=o.type==OBJ_SHELTER?C_BLUE:
+                  o.type==OBJ_ABANDONED?C_ORANGE:
+                  o.type==OBJ_VENT?C_GREEN:C_YELLOW;
+    if(o.type==OBJ_SHELTER) {
+      canvas.fillRect(sx-size/2,baseY-size,size,size,color565(35,43,42));
+      canvas.drawRect(sx-size/2,baseY-size,size,size,tint);
+      canvas.drawFastHLine(sx-size/2,baseY-size/2,size,tint);
+      canvas.fillRect(sx-2,baseY-size/2,4,size/2,tint);
+    } else if(o.type==OBJ_ABANDONED) {
+      canvas.fillRect(sx-size/2,baseY-size,size,size,color565(45,42,34));
+      canvas.drawRect(sx-size/2,baseY-size,size,size,tint);
+      canvas.drawLine(sx-size/2,baseY-size,sx,baseY-size-5,tint);
+      canvas.drawLine(sx,baseY-size-5,sx+size/2,baseY-size,tint);
+      canvas.drawFastVLine(sx,baseY-size/2,size/2,tint);
+    } else {
+      canvas.fillRect(sx-size/3,baseY-size/2,size*2/3,size/2,tint);
+      canvas.drawRect(sx-size/3,baseY-size/2,size*2/3,size/2,C_TEXT);
+      canvas.drawFastHLine(sx-size/3,baseY-size/2,size*2/3,C_BG);
+    }
   }
 
-  canvas.fillRect(0, 0, SW, 13, color565(5, 8, 9));
+  // Fixed status bar and center reticle.
+  canvas.fillRect(0,0,SW,14,color565(5,8,9));
+  canvas.drawFastHLine(0,14,SW,color565(55,67,60));
   canvas.setTextSize(1);
   canvas.setTextColor(C_TEXT);
-  canvas.setCursor(4, 3);
-  canvas.printf("DIGGERS  RUB:%d  STAM:%d", money, (int)stamina);
-  canvas.drawFastHLine(117, 67, 7, C_TEXT);
-  canvas.drawFastVLine(120, 64, 7, C_TEXT);
+  canvas.setCursor(4,3);
+  canvas.printf("DIGGERS  %d RUB  STAM %d",money,(int)stamina);
+  canvas.drawFastHLine(116,67,8,C_TEXT);
+  canvas.drawFastVLine(120,63,8,C_TEXT);
 
-  int near = nearestObject(1.45f);
-  if (near >= 0) {
-    canvas.fillRoundRect(8, 101, 224, 31, 3, color565(8, 12, 12));
-    canvas.drawRoundRect(8, 101, 224, 31, 3, C_GREEN);
-    canvas.setCursor(14, 105);
+  int near=nearestObject(1.65f);
+  if(near>=0) {
+    canvas.fillRoundRect(6,101,228,31,3,color565(5,9,9));
+    canvas.drawRoundRect(6,101,228,31,3,C_GREEN);
     canvas.setTextColor(C_GREEN);
+    canvas.setCursor(12,105);
     canvas.print(objects[near].label);
-    canvas.setCursor(14, 117);
     canvas.setTextColor(C_TEXT);
-    if (objects[near].type == OBJ_VENT)
-      canvas.print(hasPick ? "E OPEN  |  PICKAXE 8s" : (hasCrowbar ? "E OPEN  |  CROWBAR 12s" : "E OPEN  |  NO TOOL 30s"));
-    else if (objects[near].type == OBJ_SHELTER)
-      canvas.print("E SEARCH SHELTER");
-    else if (objects[near].type == OBJ_ABANDONED)
-      canvas.print("E SEARCH ABANDONED PLACE");
-    else
-      canvas.print("E PICK UP FOUND LOOT");
+    canvas.setCursor(12,117);
+    if(objects[near].type==OBJ_VENT)
+      canvas.print(hasPick?"E OPEN  PICKAXE 8s":(hasCrowbar?"E OPEN  CROWBAR 12s":"E OPEN  NO TOOL 30s"));
+    else if(objects[near].type==OBJ_SHELTER) canvas.print("E SEARCH SHELTER");
+    else if(objects[near].type==OBJ_ABANDONED) canvas.print("E SEARCH LOCATION");
+    else canvas.print("E COLLECT LOOT");
   } else {
-    canvas.setCursor(5, 122);
     canvas.setTextColor(C_DIM);
+    canvas.setCursor(5,122);
     canvas.print("WASD MOVE  J/L TURN  M MAP  E USE");
   }
 
-  if (working) {
-    uint32_t elapsed = millis() - workStart;
-    int pct = (int)(elapsed * 100UL / workDuration());
-    if (pct > 100) pct = 100;
-    canvas.fillRect(35, 52, 170, 30, color565(7, 9, 9));
-    canvas.drawRect(35, 52, 170, 30, C_ORANGE);
-    canvas.setCursor(43, 56);
+  if(working) {
+    uint32_t elapsed=millis()-workStart;
+    int pct=(int)(elapsed*100UL/workDuration());
+    if(pct>100)pct=100;
+    canvas.fillRoundRect(34,48,172,37,3,color565(5,8,8));
+    canvas.drawRoundRect(34,48,172,37,3,C_ORANGE);
     canvas.setTextColor(C_TEXT);
-    canvas.print("OPENING VENT...");
-    canvas.drawRect(43, 69, 154, 6, C_DIM);
-    canvas.fillRect(44, 70, pct*152/100, 4, C_ORANGE);
+    canvas.setCursor(43,53);
+    canvas.print("CUTTING THROUGH SEAL");
+    canvas.drawRect(43,68,154,7,C_DIM);
+    canvas.fillRect(44,69,pct*152/100,5,C_ORANGE);
   }
-  canvas.pushSprite(0, 0);
+  if((int32_t)(toastUntil-millis())>0) {
+    canvas.fillRoundRect(24,40,192,40,4,color565(5,9,9));
+    canvas.drawRoundRect(24,40,192,40,4,C_GREEN);
+    canvas.setTextColor(C_GREEN);
+    canvas.setCursor(33,47);
+    canvas.print(toastTitle);
+    canvas.setTextColor(C_TEXT);
+    canvas.setCursor(33,63);
+    canvas.print(toastLine);
+  }
+  canvas.pushSprite(0,0);
 }
 
 void drawMap() {
@@ -353,14 +461,7 @@ void completeVent(int idx) {
   objects[idx].found=true;
   scrapCount += 2;
   if (random(100)<45) { masksFound[0]++; hasGP5=true; }
-  canvas.fillScreen(C_BG);
-  canvas.setTextColor(C_GREEN);
-  canvas.setCursor(25,38); canvas.print("VENT OPENED!");
-  canvas.setTextColor(C_TEXT);
-  canvas.setCursor(25,59); canvas.print("Found: scrap x2");
-  canvas.setCursor(25,74); canvas.print(hasGP5?"GP-5 MASK FOUND":"The shaft is empty");
-  canvas.pushSprite(0, 0);
-  delay(1000);
+  showToast("VENT OPENED","Scrap x2 added to backpack");
 }
 
 void interact(int idx) {
@@ -372,16 +473,7 @@ void interact(int idx) {
   if (o.type==OBJ_LOOT) {
     awardLoot(o.lootId);
     o.found=true;
-    canvas.fillScreen(C_BG);
-    canvas.setTextColor(C_GREEN);
-    canvas.setCursor(18,40); canvas.print("FOUND SOMETHING!");
-    canvas.setTextColor(C_TEXT);
-    canvas.setCursor(18,62);
-    canvas.print(o.label);
-    canvas.setCursor(18,82);
-    canvas.print("Added to backpack");
-    canvas.pushSprite(0, 0);
-    delay(850);
+    showToast("FOUND SOMETHING",o.label);
     return;
   }
   // Shelters and abandoned places are searchable game locations. Searching
@@ -389,15 +481,7 @@ void interact(int idx) {
   if (o.type==OBJ_SHELTER) openedShelters++;
   awardLoot(o.type==OBJ_SHELTER ? 3 : 2);
   o.found=true;
-  canvas.fillScreen(C_BG);
-  canvas.setTextColor(C_GREEN);
-  canvas.setCursor(18,38);
-  canvas.print(o.type==OBJ_SHELTER?"SHELTER SEARCHED":"PLACE SEARCHED");
-  canvas.setTextColor(C_TEXT);
-  canvas.setCursor(18,61); canvas.print(o.label);
-  canvas.setCursor(18,80); canvas.print("New finds added to backpack");
-  canvas.pushSprite(0, 0);
-  delay(900);
+  showToast(o.type==OBJ_SHELTER?"SHELTER SEARCHED":"PLACE SEARCHED",o.label);
 }
 
 void handleInventory(const String& keys) {
@@ -424,11 +508,12 @@ void setup() {
   M5Cardputer.begin(cfg,true);
   M5Cardputer.Display.setRotation(1);
   // Keep the LCD backlight fixed; do not leave it at a changing/default level.
-  M5Cardputer.Display.setBrightness(180);
+  // Keep the backlight at a moderate fixed level to reduce power draw.
+  M5Cardputer.Display.setBrightness(110);
   M5Cardputer.Display.fillScreen(C_BG);
   canvas.setTextSize(1);
   canvas.setColorDepth(16);
-  canvas.createSprite(SW, SH);
+  canvas.createSprite(M5Cardputer.Display.width(), M5Cardputer.Display.height());
   canvas.fillScreen(C_BG);
   randomSeed((uint32_t)esp_random());
   drawWorld();
@@ -436,66 +521,89 @@ void setup() {
 
 void loop() {
   M5Cardputer.update();
-  // Timed vent opening must progress even when no key is being pressed.
-  if (working && millis() - workStart >= workDuration()) {
-    for (int i = 0; i < OBJECT_COUNT; ++i) {
-      if (objects[i].type == OBJ_VENT && !objects[i].found) {
-        completeVent(i);
-        break;
-      }
-    }
+
+  // Read held keys every pass. isChange() is reserved for one-shot actions;
+  // this lets movement stay smooth without repeatedly triggering E or M.
+  const bool keyChanged=M5Cardputer.Keyboard.isChange();
+  String keys;
+  if(M5Cardputer.Keyboard.isPressed()) {
+    auto ks=M5Cardputer.Keyboard.keysState();
+    for(char key:ks.word) keys+=key;
   }
-  const bool keyChanged = M5Cardputer.Keyboard.isChange();
-  if (!keyChanged && !working) {
-    delay(20);
+
+  if(mapOpen) {
+    if(keyChanged && (keyDown('m',keys)||keyDown('q',keys))) {
+      mapOpen=false;
+      drawWorld();
+    }
     return;
   }
-  String keys;
-  if (keyChanged) {
-    auto ks=M5Cardputer.Keyboard.keysState();
-    for (char key : ks.word) keys += key;
+  if(inventoryOpen) {
+    if(keyChanged) handleInventory(keys);
+    return;
   }
 
-  if (mapOpen) {
-    if (keyChanged && (keyDown('m',keys) || keyDown('q',keys))) mapOpen=false;
-    else { if (keyChanged) drawMap(); delay(25); return; }
+  if(keyChanged && keyDown('m',keys)) {
+    mapOpen=true;
+    drawMap();
+    return;
   }
-  if (inventoryOpen) { if (keyChanged) handleInventory(keys); delay(25); return; }
-
-  if (keyChanged && keyDown('m',keys)) { mapOpen=true; drawMap(); return; }
-  if (keyChanged && keyDown('e',keys)) {
-    int n=nearestObject(1.45f);
-    if (n>=0) interact(n);
+  if(keyChanged && keyDown('e',keys)) {
+    int n=nearestObject(1.65f);
+    if(n>=0) interact(n);
     else {
-      inventoryOpen=true; inventoryTab=0; selected=0; drawInventory(); return;
+      inventoryOpen=true;
+      inventoryTab=0;
+      selected=0;
+      drawInventory();
+      return;
     }
   }
 
   int vent=-1;
-  for (int i=0;i<OBJECT_COUNT;i++) if (objects[i].type==OBJ_VENT && !objects[i].found) vent=i;
-  if (working && vent>=0 && millis()-workStart>=workDuration()) completeVent(vent);
+  for(int i=0;i<OBJECT_COUNT;++i) {
+    if(objects[i].type==OBJ_VENT && !objects[i].found) { vent=i; break; }
+  }
+  if(working && vent>=0 && millis()-workStart>=workDuration()) {
+    completeVent(vent);
+  }
 
-  float step=0.13f;
-  if (keyDown('w',keys)) {
-    float nx=px+cosf(pa)*step, ny=py+sinf(pa)*step;
-    if (!wallAt(nx,py)) px=nx; if (!wallAt(px,ny)) py=ny;
+  uint32_t now=millis();
+  float dt=(now-lastFrameAt)/1000.0f;
+  if(dt>0.08f) dt=0.08f;
+  bool moving=keyDown('w',keys)||keyDown('s',keys)||keyDown('a',keys)||
+              keyDown('d',keys)||keyDown('j',keys)||keyDown('l',keys);
+  if(moving) {
+    float step=2.25f*dt;
+    if(keyDown('w',keys)) {
+      float nx=px+cosf(pa)*step, ny=py+sinf(pa)*step;
+      if(!wallAt(nx,py))px=nx;
+      if(!wallAt(px,ny))py=ny;
+    }
+    if(keyDown('s',keys)) {
+      float nx=px-cosf(pa)*step, ny=py-sinf(pa)*step;
+      if(!wallAt(nx,py))px=nx;
+      if(!wallAt(px,ny))py=ny;
+    }
+    if(keyDown('a',keys)) {
+      float nx=px+cosf(pa-PI_F/2)*step, ny=py+sinf(pa-PI_F/2)*step;
+      if(!wallAt(nx,py))px=nx;
+      if(!wallAt(px,ny))py=ny;
+    }
+    if(keyDown('d',keys)) {
+      float nx=px+cosf(pa+PI_F/2)*step, ny=py+sinf(pa+PI_F/2)*step;
+      if(!wallAt(nx,py))px=nx;
+      if(!wallAt(px,ny))py=ny;
+    }
+    if(keyDown('j',keys))pa-=2.1f*dt;
+    if(keyDown('l',keys))pa+=2.1f*dt;
   }
-  if (keyDown('s',keys)) {
-    float nx=px-cosf(pa)*step, ny=py-sinf(pa)*step;
-    if (!wallAt(nx,py)) px=nx; if (!wallAt(px,ny)) py=ny;
-  }
-  if (keyDown('a',keys)) {
-    float nx=px+cosf(pa-PI_F/2)*step, ny=py+sinf(pa-PI_F/2)*step;
-    if (!wallAt(nx,py)) px=nx; if (!wallAt(px,ny)) py=ny;
-  }
-  if (keyDown('d',keys)) {
-    float nx=px+cosf(pa+PI_F/2)*step, ny=py+sinf(pa+PI_F/2)*step;
-    if (!wallAt(nx,py)) px=nx; if (!wallAt(px,ny)) py=ny;
-  }
-  if (keyDown('j',keys)) pa-=0.10f;
-  if (keyDown('l',keys)) pa+=0.10f;
 
-  drawWorld();
-  // Limit full-frame transfers to a steady 20 FPS while an action is running.
-  delay(50);
+  bool toastVisible=(int32_t)(toastUntil-now)>0;
+  bool shouldDraw=moving||working||toastVisible||keyChanged;
+  if(shouldDraw && now-lastFrameAt>=40) {
+    lastFrameAt=now;
+    drawWorld();
+  }
+  delay(2);
 }
