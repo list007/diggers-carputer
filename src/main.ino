@@ -624,9 +624,10 @@ void loop() {
 
   bool toastVisible=(int32_t)(toastUntil-now)>0;
   bool shouldDraw=moving||working||toastVisible||toastWasVisible||keyChanged;
-  // Full-screen SPI sprite transfers can visibly tear on this small LCD when
-  // pushed at 25 Hz. Limit updates to ~8 Hz; the backlight remains untouched.
-  if(shouldDraw && now-lastFrameAt>=120) {
+  // Render complete frames at a steady ~25 FPS while the scene changes.
+  // Do not clear the physical LCD between frames: the off-screen canvas is
+  // updated first and transferred as one image, keeping the backlight fixed.
+  if(shouldDraw && now-lastFrameAt>=40) {
     lastFrameAt=now;
     drawWorld();
     toastWasVisible=toastVisible;
