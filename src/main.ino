@@ -58,6 +58,7 @@ int openedShelters = 0;
 float depthBuffer[SW];
 uint32_t lastFrameAt = 0;
 uint32_t toastUntil = 0;
+bool toastWasVisible = false;
 String toastTitle = "";
 String toastLine = "";
 
@@ -539,7 +540,10 @@ void loop() {
     return;
   }
   if(inventoryOpen) {
-    if(keyChanged) handleInventory(keys);
+    if(keyChanged) {
+      handleInventory(keys);
+      if(!inventoryOpen) drawWorld();
+    }
     return;
   }
 
@@ -600,10 +604,11 @@ void loop() {
   }
 
   bool toastVisible=(int32_t)(toastUntil-now)>0;
-  bool shouldDraw=moving||working||toastVisible||keyChanged;
+  bool shouldDraw=moving||working||toastVisible||toastWasVisible||keyChanged;
   if(shouldDraw && now-lastFrameAt>=40) {
     lastFrameAt=now;
     drawWorld();
+    toastWasVisible=toastVisible;
   }
   delay(2);
 }
