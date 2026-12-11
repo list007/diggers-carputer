@@ -284,6 +284,7 @@ void drawMap() {
   canvas.setCursor(130, 104); canvas.printf("SCRAP: %d", scrapCount);
   canvas.setTextColor(C_DIM);
   canvas.setCursor(130, 119); canvas.print("M/Q: CLOSE");
+  canvas.pushSprite(0, 0);
 }
 
 void drawInventory() {
