@@ -227,13 +227,18 @@ void drawWorld() {
   for (int y=0; y<SH/2; ++y) {
     uint8_t shade = 17 + (uint8_t)(y*0.20f);
     canvas.drawFastHLine(0,y,SW,color565(shade,shade+5,shade+4));
+    if ((y & 15) == 0) delay(0);
   }
   for (int y=SH/2; y<SH; ++y) {
     uint8_t shade = 31 + (uint8_t)((y-SH/2)*0.30f);
     canvas.drawFastHLine(0,y,SW,color565(shade+8,shade+5,shade));
+    if ((y & 15) == 0) delay(0);
   }
 
   for (int x=0; x<SW; ++x) {
+    // Yield regularly: the full ray-cast frame is drawn during setup as well
+    // as loop(), and must not starve the ESP32 task watchdog.
+    if ((x & 7) == 0) delay(0);
     float cameraX = 2.0f*x/(float)SW - 1.0f;
     float rayX = cosf(pa) - sinf(pa)*cameraX*tanf(FOV/2.0f);
     float rayY = sinf(pa) + cosf(pa)*cameraX*tanf(FOV/2.0f);
@@ -523,7 +528,12 @@ void setup() {
   M5Cardputer.Display.fillScreen(C_BG);
   canvas.setTextSize(1);
   canvas.setColorDepth(16);
-  canvas.createSprite(M5Cardputer.Display.width(), M5Cardputer.Display.height());
+  if (!canvas.createSprite(M5Cardputer.Display.width(), M5Cardputer.Display.height())) {
+    M5Cardputer.Display.fillScreen(TFT_BLACK);
+    M5Cardputer.Display.setTextColor(TFT_RED, TFT_BLACK);
+    M5Cardputer.Display.drawString("DIGGERS: NO RAM", 8, 8);
+    while (true) delay(1000);
+  }
   canvas.fillScreen(C_BG);
   randomSeed((uint32_t)esp_random());
   drawWorld();
