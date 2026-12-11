@@ -22,27 +22,36 @@
 M5Canvas canvas(&M5Cardputer.Display);
 
 static const int SW = 240, SH = 135;
-static const int MAP_W = 16, MAP_H = 16;
+static const int MAP_W = 24, MAP_H = 24;
 static const float PI_F = 3.14159265f;
 static const float FOV = 1.04719755f;
 
+// Larger district layout: roads, fenced industrial blocks and building shells.
 const char worldMap[MAP_H][MAP_W + 1] = {
-  "################",
-  "#..............#",
-  "#..##..........#",
-  "#..............#",
-  "#......##......#",
-  "#..............#",
-  "#..............#",
-  "#....#.........#",
-  "#....#.........#",
-  "#..............#",
-  "#..............#",
-  "#.........##...#",
-  "#..............#",
-  "#..............#",
-  "#..............#",
-  "################"
+  "########################",
+  "#......................#",
+  "#..####................#",
+  "#..#..#...........####.#",
+  "#..#..#...........#..#.#",
+  "#..#.##...........#..#.#",
+  "#.................#.##.#",
+  "#.......#####..........#",
+  "#.......#...#..........#",
+  "#.......#...#..........#",
+  "#.......##.##..........#",
+  "#......................#",
+  "#......................#",
+  "#.............#####....#",
+  "#.............#...#....#",
+  "#.............#...#....#",
+  "#...####......##.##....#",
+  "#...#..#...............#",
+  "#...#..#...............#",
+  "#...#..#...............#",
+  "#...#.##...............#",
+  "#......................#",
+  "#......................#",
+  "########################"
 };
 
 float px = 2.5f, py = 2.5f, pa = 0.0f;
@@ -88,26 +97,26 @@ struct WorldObject {
 // Several locations around the city/industrial edge, plus loot scattered
 // outdoors and inside the fictional map.
 WorldObject objects[] = {
-  {6.5f, 2.5f, OBJ_SHELTER, "BUNKER 01", "Old civil-defence shelter", false, -1},
-  {7.5f, 3.5f, OBJ_LOOT, "MASK CASE", "A case near the shelter", false, 0},
-  {11.5f, 3.5f, OBJ_ABANDONED, "FACTORY", "Abandoned workshop", false, -1},
-  {8.5f, 5.5f, OBJ_VENT, "VENT SHAFT", "Sealed ventilation hatch", false, -1},
-  {3.5f, 6.5f, OBJ_LOOT, "FIELD BAG", "A dusty field bag", false, 0},
-  {12.5f, 7.5f, OBJ_SHELTER, "BUNKER 02", "Underground shelter entrance", false, -1},
-  {13.5f, 8.5f, OBJ_LOOT, "FILTER BAG", "A bag of old filters", false, 2},
-  {6.5f, 9.5f, OBJ_ABANDONED, "OLD DEPOT", "Abandoned storage building", false, -1},
-  {10.5f, 10.5f, OBJ_LOOT, "WOODEN CRATE", "A forgotten supply crate", false, 1},
-  {3.5f, 12.5f, OBJ_LOOT, "RUCKSACK", "A torn backpack", false, 2},
-  {13.5f, 13.5f, OBJ_SHELTER, "BUNKER 03", "Remote shelter entrance", false, -1},
-  {12.5f, 12.5f, OBJ_LOOT, "PROTECTIVE CASE", "A sealed protective equipment case", false, 0},
-  {8.5f, 13.5f, OBJ_LOOT, "METAL BOX", "A rusty metal box", false, 3},
-  {2.5f, 10.5f, OBJ_SHELTER, "BUNKER 04", "A buried district shelter", false, -1},
-  {11.5f, 5.5f, OBJ_ABANDONED, "PUMP STATION", "An abandoned pump station", false, -1},
-  {2.5f, 3.5f, OBJ_LOOT, "DOCUMENT CASE", "A water-damaged document case", false, 3},
-  {14.5f, 10.5f, OBJ_LOOT, "SUPPLY CACHE", "A hidden supply cache", false, 1},
-  {6.5f, 12.5f, OBJ_LOOT, "FIELD RADIO", "An old field radio", false, 3},
-  {9.5f, 1.5f, OBJ_ABANDONED, "CHECKPOINT", "An empty perimeter checkpoint", false, -1},
-  {4.5f, 14.5f, OBJ_LOOT, "TOOLBOX", "A mechanic's toolbox", false, 1}
+  {9.5f, 3.5f, OBJ_SHELTER, "BUNKER 01", "Old civil-defence shelter", false, -1},
+  {11.5f, 4.5f, OBJ_LOOT, "MASK CASE", "A case near the shelter", false, 0},
+  {20.5f, 8.5f, OBJ_ABANDONED, "FACTORY", "Abandoned workshop", false, -1},
+  {15.5f, 8.5f, OBJ_VENT, "VENT SHAFT", "Sealed ventilation hatch", false, -1},
+  {2.5f, 8.5f, OBJ_LOOT, "FIELD BAG", "A dusty field bag", false, 0},
+  {20.5f, 11.5f, OBJ_SHELTER, "BUNKER 02", "Underground shelter entrance", false, -1},
+  {21.5f, 12.5f, OBJ_LOOT, "FILTER BAG", "A bag of old filters", false, 2},
+  {10.5f, 14.5f, OBJ_ABANDONED, "OLD DEPOT", "Abandoned storage building", false, -1},
+  {18.5f, 18.5f, OBJ_LOOT, "WOODEN CRATE", "A forgotten supply crate", false, 1},
+  {2.5f, 18.5f, OBJ_LOOT, "RUCKSACK", "A torn backpack", false, 2},
+  {20.5f, 20.5f, OBJ_SHELTER, "BUNKER 03", "Remote shelter entrance", false, -1},
+  {19.5f, 21.5f, OBJ_LOOT, "PROTECTIVE CASE", "A sealed protective equipment case", false, 0},
+  {11.5f, 21.5f, OBJ_LOOT, "METAL BOX", "A rusty metal box", false, 3},
+  {2.5f, 12.5f, OBJ_SHELTER, "BUNKER 04", "A buried district shelter", false, -1},
+  {22.5f, 4.5f, OBJ_ABANDONED, "PUMP STATION", "An abandoned pump station", false, -1},
+  {13.5f, 5.5f, OBJ_LOOT, "DOCUMENT CASE", "A water-damaged document case", false, 3},
+  {21.5f, 17.5f, OBJ_LOOT, "SUPPLY CACHE", "A hidden supply cache", false, 1},
+  {8.5f, 21.5f, OBJ_LOOT, "FIELD RADIO", "An old field radio", false, 3},
+  {12.5f, 2.5f, OBJ_ABANDONED, "CHECKPOINT", "An empty perimeter checkpoint", false, -1},
+  {6.5f, 22.5f, OBJ_LOOT, "TOOLBOX", "A mechanic's toolbox", false, 1}
 };
 const int OBJECT_COUNT = sizeof(objects) / sizeof(objects[0]);
 
@@ -360,7 +369,7 @@ void drawMap() {
   canvas.setTextColor(C_TEXT);
   canvas.setCursor(5, 4);
   canvas.print("CITY MAP  [M/Q BACK]");
-  const int cell = 7, ox = 7, oy = 21;
+  const int cell = 4, ox = 4, oy = 23;
   for (int y = 0; y < MAP_H; ++y) {
     for (int x = 0; x < MAP_W; ++x) {
       uint16_t c = worldMap[y][x] == '#' ? color565(70, 77, 72) : color565(19, 29, 27);
@@ -381,18 +390,18 @@ void drawMap() {
   canvas.drawLine(pxm, pym, pxm+(int)(cosf(pa)*5), pym+(int)(sinf(pa)*5), C_RED);
 
   canvas.setTextColor(C_BLUE);
-  canvas.setCursor(130, 25); canvas.print("B  BUNKER");
+  canvas.setCursor(108, 25); canvas.print("B  BUNKER");
   canvas.setTextColor(C_ORANGE);
-  canvas.setCursor(130, 39); canvas.print("H  ABANDONED");
+  canvas.setCursor(108, 39); canvas.print("H  ABANDONED");
   canvas.setTextColor(C_GREEN);
-  canvas.setCursor(130, 53); canvas.print("V  VENT SHAFT");
+  canvas.setCursor(108, 53); canvas.print("V  VENT SHAFT");
   canvas.setTextColor(C_YELLOW);
-  canvas.setCursor(130, 67); canvas.print("*  LOOT");
+  canvas.setCursor(108, 67); canvas.print("*  LOOT");
   canvas.setTextColor(C_TEXT);
-  canvas.setCursor(130, 91); canvas.printf("SHELTERS: %d/3", openedShelters);
-  canvas.setCursor(130, 104); canvas.printf("SCRAP: %d", scrapCount);
+  canvas.setCursor(108, 91); canvas.printf("SHELTERS:%d/4", openedShelters);
+  canvas.setCursor(108, 104); canvas.printf("SCRAP:%d", scrapCount);
   canvas.setTextColor(C_DIM);
-  canvas.setCursor(130, 119); canvas.print("M/Q: CLOSE");
+  canvas.setCursor(108, 119); canvas.print("M/Q: CLOSE");
   canvas.pushSprite(0, 0);
 }
 
