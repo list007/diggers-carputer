@@ -11,11 +11,18 @@ on:
 permissions:
   contents: write
 
+# Keep only the newest build for this branch; do not publish stale firmware.
+concurrency:
+  group: diggers-cardputer-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -23,19 +30,36 @@ jobs:
         run: pip install platformio
       - name: Build firmware
         run: pio run -e cardputer_adv
+      - name: Calculate next release version
+        id: version
+        shell: bash
+        run: |
+          git fetch --tags --force
+          latest=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n 1)
+          if [[ "$latest" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            major="${BASH_REMATCH[1]}"
+            minor="${BASH_REMATCH[2]}"
+            patch="${BASH_REMATCH[3]}"
+            next="v${major}.${minor}.$((patch + 1))"
+          else
+            next="v1.0.0"
+          fi
+          echo "tag=$next" >> "$GITHUB_OUTPUT"
+          echo "version=${next#v}" >> "$GITHUB_OUTPUT"
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
-          name: diggers-cardputer-firmware
+          name: diggers-cardputer-firmware-${{ steps.version.outputs.version }}
           path: .pio/build/cardputer_adv/firmware.bin
           if-no-files-found: error
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: DIGGERS Cardputer v1.0.0
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: DIGGERS Cardputer ${{ steps.version.outputs.tag }}
           body: |
-            Первая собранная прошивка DIGGERS для M5Stack Cardputer-Adv.
-            Файл firmware.bin можно скачать ниже и прошить на устройство.
+            Автоматическая сборка DIGGERS для M5Stack Cardputer-Adv.
+            Версия создаётся автоматически при каждой успешной сборке.
+            Файл firmware.bin можно скачать ниже.
           files: .pio/build/cardputer_adv/firmware.bin
           fail_on_unmatched_files: true
