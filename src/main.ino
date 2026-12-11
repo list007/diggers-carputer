@@ -18,6 +18,9 @@
 #include <M5Cardputer.h>
 #include <math.h>
 
+// Render off-screen, then push one complete frame to avoid LCD tearing/flicker.
+M5Canvas canvas(&M5Cardputer.Display);
+
 static const int SW = 240, SH = 135;
 static const int MAP_W = 16, MAP_H = 16;
 static const float PI_F = 3.14159265f;
@@ -151,24 +154,24 @@ void drawObjectMarker(int index) {
   int baseY = 68 + (int)(d * 1.2f);
   if (baseY > 103) baseY = 103;
   if (o.type == OBJ_SHELTER) {
-    M5Cardputer.Display.fillRect(sx - size/2, baseY - size, size, size, color565(32, 48, 55));
-    M5Cardputer.Display.drawRect(sx - size/2, baseY - size, size, size, c);
-    M5Cardputer.Display.fillRect(sx - 2, baseY - size/2, 4, size/2, c);
-    M5Cardputer.Display.drawFastHLine(sx - size/2, baseY - size/2, size, c);
+    canvas.fillRect(sx - size/2, baseY - size, size, size, color565(32, 48, 55));
+    canvas.drawRect(sx - size/2, baseY - size, size, size, c);
+    canvas.fillRect(sx - 2, baseY - size/2, 4, size/2, c);
+    canvas.drawFastHLine(sx - size/2, baseY - size/2, size, c);
   } else if (o.type == OBJ_ABANDONED) {
-    M5Cardputer.Display.drawRect(sx - size/2, baseY - size, size, size, c);
-    M5Cardputer.Display.drawLine(sx - size/2, baseY - size, sx, baseY - size - 4, c);
-    M5Cardputer.Display.drawLine(sx, baseY - size - 4, sx + size/2, baseY - size, c);
-    M5Cardputer.Display.drawFastVLine(sx, baseY - size/2, size/2, c);
+    canvas.drawRect(sx - size/2, baseY - size, size, size, c);
+    canvas.drawLine(sx - size/2, baseY - size, sx, baseY - size - 4, c);
+    canvas.drawLine(sx, baseY - size - 4, sx + size/2, baseY - size, c);
+    canvas.drawFastVLine(sx, baseY - size/2, size/2, c);
   } else {
-    M5Cardputer.Display.fillRect(sx - size/3, baseY - size/2, size*2/3, size/2, c);
-    M5Cardputer.Display.drawRect(sx - size/3, baseY - size/2, size*2/3, size/2, C_TEXT);
+    canvas.fillRect(sx - size/3, baseY - size/2, size*2/3, size/2, c);
+    canvas.drawRect(sx - size/3, baseY - size/2, size*2/3, size/2, C_TEXT);
   }
 }
 
 void drawWorld() {
-  M5Cardputer.Display.fillRect(0, 0, SW, SH/2, color565(27, 34, 35));
-  M5Cardputer.Display.fillRect(0, SH/2, SW, SH/2, color565(42, 39, 31));
+  canvas.fillRect(0, 0, SW, SH/2, color565(27, 34, 35));
+  canvas.fillRect(0, SH/2, SW, SH/2, color565(42, 39, 31));
 
   for (int x = 0; x < SW; x += 2) {
     float cameraX = 2.0f * x / (float)SW - 1.0f;
@@ -187,8 +190,8 @@ void drawWorld() {
     int shade = (int)(150.0f / (1.0f + corrected * 0.20f));
     if (shade > 150) shade = 150;
     uint16_t wc = color565(shade*0.55f, shade*0.62f, shade*0.55f);
-    M5Cardputer.Display.fillRect(x, y0, 2, h, wc);
-    M5Cardputer.Display.drawFastVLine(x, y0, h, color565(30, 38, 34));
+    canvas.fillRect(x, y0, 2, h, wc);
+    canvas.drawFastVLine(x, y0, h, color565(30, 38, 34));
   }
 
   // Draw nearby location/loot billboards on top of the ray-cast scene.
@@ -196,62 +199,63 @@ void drawWorld() {
     if (!objects[i].found) drawObjectMarker(i);
   }
 
-  M5Cardputer.Display.fillRect(0, 0, SW, 13, color565(5, 8, 9));
-  M5Cardputer.Display.setTextSize(1);
-  M5Cardputer.Display.setTextColor(C_TEXT);
-  M5Cardputer.Display.setCursor(4, 3);
-  M5Cardputer.Display.printf("DIGGERS  RUB:%d  STAM:%d", money, (int)stamina);
-  M5Cardputer.Display.drawFastHLine(117, 67, 7, C_TEXT);
-  M5Cardputer.Display.drawFastVLine(120, 64, 7, C_TEXT);
+  canvas.fillRect(0, 0, SW, 13, color565(5, 8, 9));
+  canvas.setTextSize(1);
+  canvas.setTextColor(C_TEXT);
+  canvas.setCursor(4, 3);
+  canvas.printf("DIGGERS  RUB:%d  STAM:%d", money, (int)stamina);
+  canvas.drawFastHLine(117, 67, 7, C_TEXT);
+  canvas.drawFastVLine(120, 64, 7, C_TEXT);
 
   int near = nearestObject(1.45f);
   if (near >= 0) {
-    M5Cardputer.Display.fillRoundRect(8, 101, 224, 31, 3, color565(8, 12, 12));
-    M5Cardputer.Display.drawRoundRect(8, 101, 224, 31, 3, C_GREEN);
-    M5Cardputer.Display.setCursor(14, 105);
-    M5Cardputer.Display.setTextColor(C_GREEN);
-    M5Cardputer.Display.print(objects[near].label);
-    M5Cardputer.Display.setCursor(14, 117);
-    M5Cardputer.Display.setTextColor(C_TEXT);
+    canvas.fillRoundRect(8, 101, 224, 31, 3, color565(8, 12, 12));
+    canvas.drawRoundRect(8, 101, 224, 31, 3, C_GREEN);
+    canvas.setCursor(14, 105);
+    canvas.setTextColor(C_GREEN);
+    canvas.print(objects[near].label);
+    canvas.setCursor(14, 117);
+    canvas.setTextColor(C_TEXT);
     if (objects[near].type == OBJ_VENT)
-      M5Cardputer.Display.print(hasPick ? "E OPEN  |  PICKAXE 8s" : (hasCrowbar ? "E OPEN  |  CROWBAR 12s" : "E OPEN  |  NO TOOL 30s"));
+      canvas.print(hasPick ? "E OPEN  |  PICKAXE 8s" : (hasCrowbar ? "E OPEN  |  CROWBAR 12s" : "E OPEN  |  NO TOOL 30s"));
     else if (objects[near].type == OBJ_SHELTER)
-      M5Cardputer.Display.print("E SEARCH SHELTER");
+      canvas.print("E SEARCH SHELTER");
     else if (objects[near].type == OBJ_ABANDONED)
-      M5Cardputer.Display.print("E SEARCH ABANDONED PLACE");
+      canvas.print("E SEARCH ABANDONED PLACE");
     else
-      M5Cardputer.Display.print("E PICK UP FOUND LOOT");
+      canvas.print("E PICK UP FOUND LOOT");
   } else {
-    M5Cardputer.Display.setCursor(5, 122);
-    M5Cardputer.Display.setTextColor(C_DIM);
-    M5Cardputer.Display.print("WASD MOVE  J/L TURN  M MAP  E USE");
+    canvas.setCursor(5, 122);
+    canvas.setTextColor(C_DIM);
+    canvas.print("WASD MOVE  J/L TURN  M MAP  E USE");
   }
 
   if (working) {
     uint32_t elapsed = millis() - workStart;
     int pct = (int)(elapsed * 100UL / workDuration());
     if (pct > 100) pct = 100;
-    M5Cardputer.Display.fillRect(35, 52, 170, 30, color565(7, 9, 9));
-    M5Cardputer.Display.drawRect(35, 52, 170, 30, C_ORANGE);
-    M5Cardputer.Display.setCursor(43, 56);
-    M5Cardputer.Display.setTextColor(C_TEXT);
-    M5Cardputer.Display.print("OPENING VENT...");
-    M5Cardputer.Display.drawRect(43, 69, 154, 6, C_DIM);
-    M5Cardputer.Display.fillRect(44, 70, pct*152/100, 4, C_ORANGE);
+    canvas.fillRect(35, 52, 170, 30, color565(7, 9, 9));
+    canvas.drawRect(35, 52, 170, 30, C_ORANGE);
+    canvas.setCursor(43, 56);
+    canvas.setTextColor(C_TEXT);
+    canvas.print("OPENING VENT...");
+    canvas.drawRect(43, 69, 154, 6, C_DIM);
+    canvas.fillRect(44, 70, pct*152/100, 4, C_ORANGE);
   }
+  canvas.pushSprite(0, 0);
 }
 
 void drawMap() {
-  M5Cardputer.Display.fillScreen(C_BG);
-  M5Cardputer.Display.fillRect(0, 0, SW, 16, color565(4, 8, 9));
-  M5Cardputer.Display.setTextColor(C_TEXT);
-  M5Cardputer.Display.setCursor(5, 4);
-  M5Cardputer.Display.print("CITY MAP  [M/Q BACK]");
+  canvas.fillScreen(C_BG);
+  canvas.fillRect(0, 0, SW, 16, color565(4, 8, 9));
+  canvas.setTextColor(C_TEXT);
+  canvas.setCursor(5, 4);
+  canvas.print("CITY MAP  [M/Q BACK]");
   const int cell = 7, ox = 7, oy = 21;
   for (int y = 0; y < MAP_H; ++y) {
     for (int x = 0; x < MAP_W; ++x) {
       uint16_t c = worldMap[y][x] == '#' ? color565(70, 77, 72) : color565(19, 29, 27);
-      M5Cardputer.Display.fillRect(ox+x*cell, oy+y*cell, cell-1, cell-1, c);
+      canvas.fillRect(ox+x*cell, oy+y*cell, cell-1, cell-1, c);
     }
   }
   // Locations are shown even before discovery, so the player can plan a route.
@@ -261,66 +265,67 @@ void drawMap() {
     uint16_t c = objects[i].type == OBJ_SHELTER ? C_BLUE :
                  objects[i].type == OBJ_ABANDONED ? C_ORANGE :
                  objects[i].type == OBJ_VENT ? C_GREEN : C_YELLOW;
-    M5Cardputer.Display.fillRect(x-2, y-2, 5, 5, objects[i].found ? C_DIM : c);
+    canvas.fillRect(x-2, y-2, 5, 5, objects[i].found ? C_DIM : c);
   }
   int pxm = ox + (int)px*cell, pym = oy + (int)py*cell;
-  M5Cardputer.Display.fillCircle(pxm, pym, 3, C_TEXT);
-  M5Cardputer.Display.drawLine(pxm, pym, pxm+(int)(cosf(pa)*5), pym+(int)(sinf(pa)*5), C_RED);
+  canvas.fillCircle(pxm, pym, 3, C_TEXT);
+  canvas.drawLine(pxm, pym, pxm+(int)(cosf(pa)*5), pym+(int)(sinf(pa)*5), C_RED);
 
-  M5Cardputer.Display.setTextColor(C_BLUE);
-  M5Cardputer.Display.setCursor(130, 25); M5Cardputer.Display.print("B  BUNKER");
-  M5Cardputer.Display.setTextColor(C_ORANGE);
-  M5Cardputer.Display.setCursor(130, 39); M5Cardputer.Display.print("H  ABANDONED");
-  M5Cardputer.Display.setTextColor(C_GREEN);
-  M5Cardputer.Display.setCursor(130, 53); M5Cardputer.Display.print("V  VENT SHAFT");
-  M5Cardputer.Display.setTextColor(C_YELLOW);
-  M5Cardputer.Display.setCursor(130, 67); M5Cardputer.Display.print("*  LOOT");
-  M5Cardputer.Display.setTextColor(C_TEXT);
-  M5Cardputer.Display.setCursor(130, 91); M5Cardputer.Display.printf("SHELTERS: %d/3", openedShelters);
-  M5Cardputer.Display.setCursor(130, 104); M5Cardputer.Display.printf("SCRAP: %d", scrapCount);
-  M5Cardputer.Display.setTextColor(C_DIM);
-  M5Cardputer.Display.setCursor(130, 119); M5Cardputer.Display.print("M/Q: CLOSE");
+  canvas.setTextColor(C_BLUE);
+  canvas.setCursor(130, 25); canvas.print("B  BUNKER");
+  canvas.setTextColor(C_ORANGE);
+  canvas.setCursor(130, 39); canvas.print("H  ABANDONED");
+  canvas.setTextColor(C_GREEN);
+  canvas.setCursor(130, 53); canvas.print("V  VENT SHAFT");
+  canvas.setTextColor(C_YELLOW);
+  canvas.setCursor(130, 67); canvas.print("*  LOOT");
+  canvas.setTextColor(C_TEXT);
+  canvas.setCursor(130, 91); canvas.printf("SHELTERS: %d/3", openedShelters);
+  canvas.setCursor(130, 104); canvas.printf("SCRAP: %d", scrapCount);
+  canvas.setTextColor(C_DIM);
+  canvas.setCursor(130, 119); canvas.print("M/Q: CLOSE");
 }
 
 void drawInventory() {
-  M5Cardputer.Display.fillScreen(C_BG);
-  M5Cardputer.Display.fillRect(0, 0, SW, 17, color565(4, 8, 9));
-  M5Cardputer.Display.setTextColor(C_TEXT);
-  M5Cardputer.Display.setCursor(5, 5);
-  M5Cardputer.Display.print("BACKPACK");
+  canvas.fillScreen(C_BG);
+  canvas.fillRect(0, 0, SW, 17, color565(4, 8, 9));
+  canvas.setTextColor(C_TEXT);
+  canvas.setCursor(5, 5);
+  canvas.print("BACKPACK");
   const char* tabs[] = {"GEAR", "SELL", "TOOLS"};
   for (int i=0; i<3; ++i) {
     int x=5+i*78; uint16_t c=(inventoryTab==i)?C_GREEN:C_DIM;
-    M5Cardputer.Display.drawRoundRect(x,22,70,15,2,c);
-    M5Cardputer.Display.setTextColor(c);
-    M5Cardputer.Display.setCursor(x+7,26); M5Cardputer.Display.print(tabs[i]);
+    canvas.drawRoundRect(x,22,70,15,2,c);
+    canvas.setTextColor(c);
+    canvas.setCursor(x+7,26); canvas.print(tabs[i]);
   }
-  M5Cardputer.Display.setTextColor(C_TEXT);
+  canvas.setTextColor(C_TEXT);
   if (inventoryTab==0) {
-    M5Cardputer.Display.setCursor(8,45); M5Cardputer.Display.printf("MASKS: %d  GP-5 EQUIPPED:%s", masksFound[0]+masksFound[1]+masksFound[2]+masksFound[3]+masksFound[4], hasGP5?"YES":"NO");
-    M5Cardputer.Display.setCursor(8,61); M5Cardputer.Display.printf("SCRAP: %d   FILTERS: %d", scrapCount, filterCount);
-    M5Cardputer.Display.setCursor(8,77); M5Cardputer.Display.printf("ARTIFACTS: %d", artifactCount);
-    M5Cardputer.Display.setCursor(8,93); M5Cardputer.Display.printf("TOOLS: %s %s",hasCrowbar?"CROWBAR":"-",hasPick?"PICKAXE":"-");
+    canvas.setCursor(8,45); canvas.printf("MASKS: %d  GP-5 EQUIPPED:%s", masksFound[0]+masksFound[1]+masksFound[2]+masksFound[3]+masksFound[4], hasGP5?"YES":"NO");
+    canvas.setCursor(8,61); canvas.printf("SCRAP: %d   FILTERS: %d", scrapCount, filterCount);
+    canvas.setCursor(8,77); canvas.printf("ARTIFACTS: %d", artifactCount);
+    canvas.setCursor(8,93); canvas.printf("TOOLS: %s %s",hasCrowbar?"CROWBAR":"-",hasPick?"PICKAXE":"-");
   } else if (inventoryTab==1) {
-    M5Cardputer.Display.setCursor(8,45); M5Cardputer.Display.print("SELL COLLECTED FINDS");
-    M5Cardputer.Display.setCursor(8,62); M5Cardputer.Display.printf("SCRAP x%d  +%d RUB",scrapCount,scrapCount*12);
-    M5Cardputer.Display.setCursor(8,77); M5Cardputer.Display.printf("FILTERS x%d  +%d RUB",filterCount,filterCount*15);
-    M5Cardputer.Display.setCursor(8,92); M5Cardputer.Display.printf("ARTIFACTS x%d +%d RUB",artifactCount,artifactCount*80);
-    M5Cardputer.Display.setTextColor(C_GREEN);
-    M5Cardputer.Display.setCursor(8,111); M5Cardputer.Display.print("E: SELL ALL FINDS");
+    canvas.setCursor(8,45); canvas.print("SELL COLLECTED FINDS");
+    canvas.setCursor(8,62); canvas.printf("SCRAP x%d  +%d RUB",scrapCount,scrapCount*12);
+    canvas.setCursor(8,77); canvas.printf("FILTERS x%d  +%d RUB",filterCount,filterCount*15);
+    canvas.setCursor(8,92); canvas.printf("ARTIFACTS x%d +%d RUB",artifactCount,artifactCount*80);
+    canvas.setTextColor(C_GREEN);
+    canvas.setCursor(8,111); canvas.print("E: SELL ALL FINDS");
   } else {
-    M5Cardputer.Display.setCursor(8,45); M5Cardputer.Display.print("TOOLS SHOP");
-    M5Cardputer.Display.setCursor(8,62); M5Cardputer.Display.print("CROWBAR   80 RUB");
-    M5Cardputer.Display.setCursor(8,76); M5Cardputer.Display.print("PICKAXE  110 RUB");
-    M5Cardputer.Display.setCursor(8,90); M5Cardputer.Display.print("GP-5 MASK 35 RUB");
-    M5Cardputer.Display.setTextColor(C_GREEN);
-    M5Cardputer.Display.setCursor(8,111); M5Cardputer.Display.print("W/S SELECT  E BUY");
+    canvas.setCursor(8,45); canvas.print("TOOLS SHOP");
+    canvas.setCursor(8,62); canvas.print("CROWBAR   80 RUB");
+    canvas.setCursor(8,76); canvas.print("PICKAXE  110 RUB");
+    canvas.setCursor(8,90); canvas.print("GP-5 MASK 35 RUB");
+    canvas.setTextColor(C_GREEN);
+    canvas.setCursor(8,111); canvas.print("W/S SELECT  E BUY");
   }
   int cursorY=61+(selected%3)*14;
-  M5Cardputer.Display.fillTriangle(218,cursorY,218,cursorY+8,226,cursorY+4,C_ORANGE);
-  M5Cardputer.Display.setTextColor(C_DIM);
-  M5Cardputer.Display.setCursor(174,5); M5Cardputer.Display.printf("%d RUB",money);
-  M5Cardputer.Display.setCursor(8,126); M5Cardputer.Display.print("A/D TAB  W/S SELECT  Q BACK");
+  canvas.fillTriangle(218,cursorY,218,cursorY+8,226,cursorY+4,C_ORANGE);
+  canvas.setTextColor(C_DIM);
+  canvas.setCursor(174,5); canvas.printf("%d RUB",money);
+  canvas.setCursor(8,126); canvas.print("A/D TAB  W/S SELECT  Q BACK");
+  canvas.pushSprite(0, 0);
 }
 
 void awardLoot(int id) {
@@ -347,12 +352,13 @@ void completeVent(int idx) {
   objects[idx].found=true;
   scrapCount += 2;
   if (random(100)<45) { masksFound[0]++; hasGP5=true; }
-  M5Cardputer.Display.fillScreen(C_BG);
-  M5Cardputer.Display.setTextColor(C_GREEN);
-  M5Cardputer.Display.setCursor(25,38); M5Cardputer.Display.print("VENT OPENED!");
-  M5Cardputer.Display.setTextColor(C_TEXT);
-  M5Cardputer.Display.setCursor(25,59); M5Cardputer.Display.print("Found: scrap x2");
-  M5Cardputer.Display.setCursor(25,74); M5Cardputer.Display.print(hasGP5?"GP-5 MASK FOUND":"The shaft is empty");
+  canvas.fillScreen(C_BG);
+  canvas.setTextColor(C_GREEN);
+  canvas.setCursor(25,38); canvas.print("VENT OPENED!");
+  canvas.setTextColor(C_TEXT);
+  canvas.setCursor(25,59); canvas.print("Found: scrap x2");
+  canvas.setCursor(25,74); canvas.print(hasGP5?"GP-5 MASK FOUND":"The shaft is empty");
+  canvas.pushSprite(0, 0);
   delay(1000);
 }
 
@@ -365,14 +371,15 @@ void interact(int idx) {
   if (o.type==OBJ_LOOT) {
     awardLoot(o.lootId);
     o.found=true;
-    M5Cardputer.Display.fillScreen(C_BG);
-    M5Cardputer.Display.setTextColor(C_GREEN);
-    M5Cardputer.Display.setCursor(18,40); M5Cardputer.Display.print("FOUND SOMETHING!");
-    M5Cardputer.Display.setTextColor(C_TEXT);
-    M5Cardputer.Display.setCursor(18,62);
-    M5Cardputer.Display.print(o.label);
-    M5Cardputer.Display.setCursor(18,82);
-    M5Cardputer.Display.print("Added to backpack");
+    canvas.fillScreen(C_BG);
+    canvas.setTextColor(C_GREEN);
+    canvas.setCursor(18,40); canvas.print("FOUND SOMETHING!");
+    canvas.setTextColor(C_TEXT);
+    canvas.setCursor(18,62);
+    canvas.print(o.label);
+    canvas.setCursor(18,82);
+    canvas.print("Added to backpack");
+    canvas.pushSprite(0, 0);
     delay(850);
     return;
   }
@@ -381,13 +388,14 @@ void interact(int idx) {
   if (o.type==OBJ_SHELTER) openedShelters++;
   awardLoot(o.type==OBJ_SHELTER ? 3 : 2);
   o.found=true;
-  M5Cardputer.Display.fillScreen(C_BG);
-  M5Cardputer.Display.setTextColor(C_GREEN);
-  M5Cardputer.Display.setCursor(18,38);
-  M5Cardputer.Display.print(o.type==OBJ_SHELTER?"SHELTER SEARCHED":"PLACE SEARCHED");
-  M5Cardputer.Display.setTextColor(C_TEXT);
-  M5Cardputer.Display.setCursor(18,61); M5Cardputer.Display.print(o.label);
-  M5Cardputer.Display.setCursor(18,80); M5Cardputer.Display.print("New finds added to backpack");
+  canvas.fillScreen(C_BG);
+  canvas.setTextColor(C_GREEN);
+  canvas.setCursor(18,38);
+  canvas.print(o.type==OBJ_SHELTER?"SHELTER SEARCHED":"PLACE SEARCHED");
+  canvas.setTextColor(C_TEXT);
+  canvas.setCursor(18,61); canvas.print(o.label);
+  canvas.setCursor(18,80); canvas.print("New finds added to backpack");
+  canvas.pushSprite(0, 0);
   delay(900);
 }
 
@@ -414,8 +422,10 @@ void setup() {
   auto cfg=M5.config();
   M5Cardputer.begin(cfg,true);
   M5Cardputer.Display.setRotation(1);
-  M5Cardputer.Display.setTextSize(1);
-  M5Cardputer.Display.fillScreen(C_BG);
+  canvas.setTextSize(1);
+  canvas.setColorDepth(16);
+  canvas.createSprite(SW, SH);
+  canvas.fillScreen(C_BG);
   randomSeed((uint32_t)esp_random());
   drawWorld();
 }
@@ -431,24 +441,25 @@ void loop() {
       }
     }
   }
-  // Do not repaint the full 240x135 scene on every idle loop: that caused
-  // visible flicker and unnecessary CPU load. Redraw only on key transitions.
-  if (!M5Cardputer.Keyboard.isChange()) {
+  const bool keyChanged = M5Cardputer.Keyboard.isChange();
+  if (!keyChanged && !working) {
     delay(10);
     return;
   }
-  auto ks=M5Cardputer.Keyboard.keysState();
   String keys;
-  for (char key : ks.word) keys += key;
+  if (keyChanged) {
+    auto ks=M5Cardputer.Keyboard.keysState();
+    for (char key : ks.word) keys += key;
+  }
 
   if (mapOpen) {
-    if (keyDown('m',keys) || keyDown('q',keys)) mapOpen=false;
-    else { drawMap(); delay(90); return; }
+    if (keyChanged && (keyDown('m',keys) || keyDown('q',keys))) mapOpen=false;
+    else { if (keyChanged) drawMap(); delay(25); return; }
   }
-  if (inventoryOpen) { handleInventory(keys); delay(110); return; }
+  if (inventoryOpen) { if (keyChanged) handleInventory(keys); delay(25); return; }
 
-  if (keyDown('m',keys)) { mapOpen=true; drawMap(); return; }
-  if (keyDown('e',keys)) {
+  if (keyChanged && keyDown('m',keys)) { mapOpen=true; drawMap(); return; }
+  if (keyChanged && keyDown('e',keys)) {
     int n=nearestObject(1.45f);
     if (n>=0) interact(n);
     else {
