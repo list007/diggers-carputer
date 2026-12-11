@@ -423,6 +423,9 @@ void setup() {
   auto cfg=M5.config();
   M5Cardputer.begin(cfg,true);
   M5Cardputer.Display.setRotation(1);
+  // Keep the LCD backlight fixed; do not leave it at a changing/default level.
+  M5Cardputer.Display.setBrightness(180);
+  M5Cardputer.Display.fillScreen(C_BG);
   canvas.setTextSize(1);
   canvas.setColorDepth(16);
   canvas.createSprite(SW, SH);
@@ -444,7 +447,7 @@ void loop() {
   }
   const bool keyChanged = M5Cardputer.Keyboard.isChange();
   if (!keyChanged && !working) {
-    delay(10);
+    delay(20);
     return;
   }
   String keys;
@@ -493,5 +496,6 @@ void loop() {
   if (keyDown('l',keys)) pa+=0.10f;
 
   drawWorld();
-  delay(25);
+  // Limit full-frame transfers to a steady 20 FPS while an action is running.
+  delay(50);
 }
