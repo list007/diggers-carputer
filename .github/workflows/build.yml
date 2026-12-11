@@ -8,6 +8,9 @@ on:
       - 'platformio.ini'
       - '.github/workflows/build.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,9 +23,19 @@ jobs:
         run: pip install platformio
       - name: Build firmware
         run: pio run -e cardputer_adv
-      - name: Upload firmware
+      - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
           name: diggers-cardputer-firmware
           path: .pio/build/cardputer_adv/firmware.bin
           if-no-files-found: error
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: DIGGERS Cardputer v1.0.0
+          body: |
+            Первая собранная прошивка DIGGERS для M5Stack Cardputer-Adv.
+            Файл firmware.bin можно скачать ниже и прошить на устройство.
+          files: .pio/build/cardputer_adv/firmware.bin
+          fail_on_unmatched_files: true
